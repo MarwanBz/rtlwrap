@@ -1,5 +1,6 @@
 mod engine;
 mod plan;
+mod setup;
 mod shape;
 
 use engine::Engine;
@@ -95,14 +96,40 @@ fn fix_mouse(b: &[u8], eng: &Mutex<Engine>) -> Vec<u8> {
 }
 
 fn main() {
-    let args: Vec<String> = std::env::args().skip(1).collect();
-    if args.is_empty() || args[0] == "--help" {
-        eprintln!("usage: rtl <command> [args...]");
-        std::process::exit(2);
+    let mut args: Vec<String> = std::env::args().collect();
+    let called = args[0].rsplit('/').next().unwrap_or("rtl").to_string();
+    if called == "rtl" {
+        args.remove(0);
+        let done = match args.first().map(String::as_str) {
+            Some("install") => setup::install(),
+            Some("uninstall") => setup::uninstall(),
+            None | Some("--help") => {
+                eprintln!("usage: rtl install | rtl uninstall | rtl <command> [args...]");
+                std::process::exit(2);
+            }
+            _ => Ok(()),
+        };
+        if let Err(e) = &done {
+            eprintln!("rtl: {e}");
+            std::process::exit(1);
+        }
+        if matches!(args[0].as_str(), "install" | "uninstall") {
+            return;
+        }
+    } else {
+        args[0] = called.clone(); // installed under the agent's own name
     }
+    let Some(program) = setup::find(&args[0]) else {
+        eprintln!("rtl: {}: command not found", args[0]);
+        std::process::exit(127);
+    };
     let tty = std::io::stdin().is_terminal() && std::io::stdout().is_terminal();
-    if !tty || std::env::var_os("RTL_ACTIVE").is_some() {
-        let e = std::process::Command::new(&args[0]).args(&args[1..]).exec();
+    // These reorder right-to-left text themselves; doing it twice undoes it.
+    let host = std::env::var("TERM_PROGRAM").unwrap_or_default();
+    let own_bidi =
+        called != "rtl" && matches!(host.as_str(), "vscode" | "Apple_Terminal" | "iTerm.app");
+    if !tty || own_bidi || std::env::var_os("RTL_ACTIVE").is_some() {
+        let e = std::process::Command::new(&program).args(&args[1..]).exec();
         eprintln!("rtl: {}: {e}", args[0]);
         std::process::exit(127);
     }
@@ -115,7 +142,7 @@ fn main() {
             pixel_height: 0,
         })
         .expect("rtl: cannot open a pty");
-    let mut cmd = CommandBuilder::new(&args[0]);
+    let mut cmd = CommandBuilder::new(&program);
     cmd.args(&args[1..]);
     cmd.cwd(std::env::current_dir().unwrap());
     cmd.env("RTL_ACTIVE", "1");
