@@ -18,7 +18,7 @@ enum Msg {
 
 fn size() -> (u16, u16) {
     let mut w: libc::winsize = unsafe { std::mem::zeroed() };
-    unsafe { libc::ioctl(1, libc::TIOCGWINSZ, &mut w) };
+    unsafe { libc::ioctl(1, libc::TIOCGWINSZ as _, &mut w) };
     if w.ws_row == 0 || w.ws_col == 0 {
         (24, 80)
     } else {
@@ -101,11 +101,11 @@ fn main() {
     if called == "rtlwrap" {
         args.remove(0);
         let done = match args.first().map(String::as_str) {
-            Some("install") => setup::install(),
+            Some("install") => setup::install(&args[1..]),
             Some("uninstall") => setup::uninstall(),
             None | Some("--help") => {
                 eprintln!(
-                    "usage: rtlwrap install | rtlwrap uninstall | rtlwrap <command> [args...]"
+                    "usage: rtlwrap install [command...] | rtlwrap uninstall | rtlwrap <command> [args...]"
                 );
                 std::process::exit(2);
             }

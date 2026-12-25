@@ -8,6 +8,8 @@ use std::{env, fs, io};
 const AGENTS: &[&str] = &["claude", "opencode", "codex", "gemini"];
 const LINE: &str =
     "export PATH=\"$HOME/.rtlwrap/bin:$PATH\" # rtlwrap: readable Arabic in terminal apps";
+const FISH: &str = "set -gx PATH $HOME/.rtlwrap/bin $PATH
+";
 
 fn home() -> PathBuf {
     PathBuf::from(env::var_os("HOME").expect("rtlwrap: HOME is not set"))
@@ -32,48 +34,44 @@ pub fn find(name: &str) -> Option<PathBuf> {
         .find(|p| is_program(p))
 }
 
-pub fn install() -> io::Result<()> {
-    let bin = home().join(".rtlwrap/bin");
-    let me = env::current_exe()?;
-    fs::create_dir_all(&bin)?;
-    let mut done = vec![];
-    for name in AGENTS
-        .iter()
-        .filter(|n| find(n).is_some())
-        .chain([&"rtlwrap"])
-    {
-        // Replace by rename, so copies that are running stay intact.
-        let tmp = bin.join(format!(".{name}.new"));
-        fs::copy(&me, &tmp)?;
-        fs::rename(&tmp, bin.join(name))?;
-        if *name != "rtlwrap" {
-            done.push(*name);
+/// Startup files for the shell in use. Bash on macOS reads only .bash_profile.
+fn startup_files(shell: &str) -> Vec<PathBuf> {
+    match shell.rsplit('/').next() {
+        Some("bash") if cfg!(target_os = "macos") => {
+            vec![home().join(".bash_profile"), home().join(".bashrc")]
         }
+        Some("bash") => vec![home().join(".bashrc")],
+        _ => vec![env::var_os("ZDOTDIR")
+            .map_or_else(home, PathBuf::from)
+            .join(".zshrc")],
     }
-    let rc = home().join(".zshrc");
-    let text = match fs::read_to_string(&rc) {
+}
+fn fish_file() -> PathBuf {
+    home().join(".config/fish/conf.d/rtlwrap.fish")
+}
+
+fn add_line(rc: &Path) -> io::Result<()> {
+    use io::Write;
+    let text = match fs::read_to_string(rc) {
         Err(e) if e.kind() == io::ErrorKind::NotFound => String::new(),
         r => r?,
     };
-    if !text.lines().any(|l| l == LINE) {
-        use io::Write;
-        let gap = if text.is_empty() || text.ends_with('\n') {
-            ""
-        } else {
-            "\n"
-        };
-        let mut f = fs::OpenOptions::new().append(true).create(true).open(&rc)?;
-        writeln!(f, "{gap}{LINE}")?;
+    if text.lines().any(|l| l == LINE) {
+        return Ok(());
     }
-    println!(
-        "Done: {}. Open a new tab to use it. Undo with: rtlwrap uninstall",
-        done.join(", ")
-    );
-    Ok(())
+    let gap = if text.is_empty() || text.ends_with('\n') {
+        ""
+    } else {
+        "\n"
+    };
+    let mut f = fs::OpenOptions::new().append(true).create(true).open(rc)?;
+    writeln!(f, "{gap}{LINE}")
 }
-
-pub fn uninstall() -> io::Result<()> {
-    let rc = fs::canonicalize(home().join(".zshrc"))?;
+fn remove_line(rc: &Path) -> io::Result<()> {
+    // Follow links, so a dotfiles setup keeps its link.
+    let Ok(rc) = fs::canonicalize(rc) else {
+        return Ok(());
+    };
     let text = fs::read_to_string(&rc)?;
     let kept: String = text
         .split_inclusive('\n')
@@ -82,12 +80,61 @@ pub fn uninstall() -> io::Result<()> {
     if kept != text {
         fs::write(&rc, kept)?;
     }
+    Ok(())
+}
+
+/// Wrap the known agents found on PATH, plus any other program named.
+pub fn install(extra: &[String]) -> io::Result<()> {
     let bin = home().join(".rtlwrap/bin");
-    for name in AGENTS.iter().chain(&["rtlwrap"]) {
-        let _ = fs::remove_file(bin.join(name));
+    let me = env::current_exe()?;
+    if let Some(bad) = extra.iter().find(|n| n.contains('/') || find(n).is_none()) {
+        return Err(io::Error::new(
+            io::ErrorKind::NotFound,
+            format!("{bad}: command not found"),
+        ));
     }
-    let _ = fs::remove_dir(&bin);
-    let _ = fs::remove_dir(home().join(".rtlwrap"));
-    println!("Removed. Open a new tab.");
+    fs::create_dir_all(&bin)?;
+    let mut names: Vec<&str> = AGENTS
+        .iter()
+        .copied()
+        .filter(|n| find(n).is_some())
+        .collect();
+    names.extend(
+        extra
+            .iter()
+            .map(String::as_str)
+            .filter(|n| !AGENTS.contains(n)),
+    );
+    for name in names.iter().chain([&"rtlwrap"]) {
+        // Replace by rename, so copies that are running stay intact.
+        let tmp = bin.join(format!(".{name}.new"));
+        fs::copy(&me, &tmp)?;
+        fs::rename(&tmp, bin.join(name))?;
+    }
+    let shell = env::var("SHELL").unwrap_or_default();
+    if shell.ends_with("/fish") {
+        fs::create_dir_all(fish_file().parent().unwrap())?;
+        fs::write(fish_file(), FISH)?;
+    } else {
+        for rc in startup_files(&shell) {
+            add_line(&rc)?;
+        }
+    }
+    println!("Done: {}. Open a new tab to use it.", names.join(", "));
+    println!("Undo with: rtlwrap uninstall");
+    Ok(())
+}
+
+pub fn uninstall() -> io::Result<()> {
+    for shell in ["zsh", "bash"] {
+        for rc in startup_files(shell) {
+            remove_line(&rc)?;
+        }
+    }
+    let _ = fs::remove_file(fish_file());
+    match fs::remove_dir_all(home().join(".rtlwrap")) {
+        Err(e) if e.kind() != io::ErrorKind::NotFound => return Err(e),
+        _ => println!("Removed. Open a new tab."),
+    }
     Ok(())
 }
