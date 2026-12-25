@@ -7,12 +7,14 @@ use engine::Engine;
 use portable_pty::{native_pty_system, CommandBuilder, PtySize};
 use std::io::{IsTerminal, Read, Write};
 use std::os::unix::process::CommandExt;
+use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
 use std::sync::{mpsc, Arc, Mutex};
 use std::time::{Duration, Instant};
 
 enum Msg {
     Out(Vec<u8>),
     Resize,
+    Cursor(u16, u16),
     Eof,
 }
 
@@ -49,25 +51,33 @@ fn cursor() -> ((u16, u16), Vec<u8>) {
             break;
         }
         got.extend_from_slice(&b[..n as usize]);
-        for s in 0..got.len() {
-            if !got[s..].starts_with(b"\x1b[") {
-                continue;
-            }
-            let Some(e) = got[s..].iter().position(|&c| c == b'R') else {
-                continue;
-            };
-            let Ok(t) = std::str::from_utf8(&got[s + 2..s + e]) else {
-                continue;
-            };
-            if let Some((r, c)) = t.split_once(';') {
-                if let (Ok(r), Ok(c)) = (r.parse::<u16>(), c.parse::<u16>()) {
-                    got.drain(s..=s + e);
-                    return ((r.max(1) - 1, c.max(1) - 1), got);
-                }
-            }
+        if let Some(at) = take_report(&mut got) {
+            return (at, got);
         }
     }
     ((0, 0), got)
+}
+
+/// Remove the first cursor report from the input and return its position.
+fn take_report(got: &mut Vec<u8>) -> Option<(u16, u16)> {
+    for s in 0..got.len() {
+        if !got[s..].starts_with(b"\x1b[") {
+            continue;
+        }
+        let Some(e) = got[s..].iter().position(|&c| c == b'R') else {
+            continue;
+        };
+        let Ok(t) = std::str::from_utf8(&got[s + 2..s + e]) else {
+            continue;
+        };
+        if let Some((r, c)) = t.split_once(';') {
+            if let (Ok(r), Ok(c)) = (r.parse::<u16>(), c.parse::<u16>()) {
+                got.drain(s..=s + e);
+                return Some((r.max(1) - 1, c.max(1) - 1));
+            }
+        }
+    }
+    None
 }
 
 /// Point SGR mouse reports at the character the user sees.
@@ -179,11 +189,20 @@ fn main() {
     });
     let mut writer = pair.master.take_writer().unwrap();
     let e = eng.clone();
+    let asked = Arc::new(AtomicBool::new(false)); // a cursor report is for us
+    let (ask, t) = (asked.clone(), tx.clone());
     std::thread::spawn(move || {
         let _ = writer.write_all(&early);
         let mut b = [0u8; 65536];
         while let Ok(n @ 1..) = std::io::stdin().read(&mut b) {
-            if writer.write_all(&fix_mouse(&b[..n], &e)).is_err() {
+            let mut keys = b[..n].to_vec();
+            if ask.load(Relaxed) {
+                if let Some((r, c)) = take_report(&mut keys) {
+                    ask.store(false, Relaxed);
+                    let _ = t.send(Msg::Cursor(r, c));
+                }
+            }
+            if writer.write_all(&fix_mouse(&keys, &e)).is_err() {
                 return;
             }
         }
@@ -198,9 +217,12 @@ fn main() {
     });
 
     let mut frame: Option<Instant> = None;
+    let (mut again, mut ended) = (false, false);
     loop {
         // Wait at most 150 ms for an app to finish a frame it started.
         let msg = match frame {
+            _ if ended => Some(Msg::Eof),
+            _ if std::mem::take(&mut again) => Some(Msg::Resize),
             None => rx.recv().ok(),
             Some(t0) => {
                 match rx.recv_timeout(Duration::from_millis(150).saturating_sub(t0.elapsed())) {
@@ -227,7 +249,30 @@ fn main() {
             Some(Msg::Resize) => {
                 let (rows, cols) = size();
                 emit(&g.flush());
+                if !g.full_screen() {
+                    asked.store(true, Relaxed);
+                    emit((g.undisplace() + "\x1b[6n").as_bytes());
+                }
                 g.resize(rows, cols);
+                drop(g); // the input thread needs it to deliver the answer
+                let until = Instant::now() + Duration::from_millis(200);
+                while asked.load(Relaxed) || !eng.lock().unwrap().full_screen() {
+                    match rx.recv_timeout(until.saturating_duration_since(Instant::now())) {
+                        Ok(Msg::Cursor(r, c)) => {
+                            eng.lock().unwrap().forget((r, c));
+                            break;
+                        }
+                        Ok(Msg::Out(b)) => eng.lock().unwrap().push(&b),
+                        Ok(Msg::Resize) => again = true,
+                        Ok(Msg::Eof) => {
+                            ended = true;
+                            break;
+                        }
+                        Err(_) => break,
+                    }
+                }
+                asked.store(false, Relaxed);
+                emit(&eng.lock().unwrap().flush());
                 let _ = pair.master.resize(PtySize {
                     rows,
                     cols,
@@ -235,6 +280,7 @@ fn main() {
                     pixel_height: 0,
                 });
             }
+            Some(Msg::Cursor(..)) => {}
             Some(Msg::Eof) | None => {
                 emit(&g.flush());
                 break;

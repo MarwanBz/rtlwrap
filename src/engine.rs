@@ -107,6 +107,23 @@ impl Engine {
         self.shadow.screen_mut().set_size(nz(rows), nz(cols));
         self.rows = vec![vec![]; rows as usize];
     }
+    pub fn full_screen(&self) -> bool {
+        self.shadow.screen().alternate_screen()
+    }
+    /// Column move that puts the real cursor back where the app expects it.
+    pub fn undisplace(&mut self) -> String {
+        if !std::mem::take(&mut self.displaced) {
+            return String::new();
+        }
+        format!("\x1b[{}G", self.shadow.screen().cursor_position().1 + 1)
+    }
+    /// The terminal re-wrapped its lines, so what we knew is out of date.
+    /// Forget the text and go on from where the cursor really is.
+    pub fn forget(&mut self, cursor: (u16, u16)) {
+        let at = format!("\x1b[2J\x1b[{};{}H", cursor.0 + 1, cursor.1 + 1);
+        self.shadow.process(at.as_bytes());
+        self.rows.iter_mut().for_each(Vec::clear);
+    }
     pub fn push(&mut self, b: &[u8]) {
         self.pending.extend_from_slice(b);
     }
@@ -393,6 +410,17 @@ mod tests {
         let (_, mut p) = run(&[&s]);
         p.screen_mut().set_scrollback(100);
         assert_eq!(line(&p, 0), "םולש");
+    }
+    #[test]
+    fn old_text_is_not_painted_after_a_resize() {
+        let mut e = Engine::new(5, 40, (0, 0), false);
+        e.push("שלום".as_bytes());
+        e.flush();
+        assert!(!e.undisplace().is_empty());
+        e.resize(5, 30);
+        e.forget((2, 0));
+        e.push(b"ok");
+        assert_eq!(e.flush(), b"ok");
     }
     #[test]
     fn relative_moves_after_a_patch() {
