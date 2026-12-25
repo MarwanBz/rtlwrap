@@ -1,0 +1,32 @@
+{
+  "name": "rtlwrap",
+  "version": "0.1.0",
+  "description": "Readable Arabic, Hebrew, Persian and Urdu in terminal apps like Claude Code, OpenCode and Codex",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/MarwanBz/rtlwrap.git"
+  },
+  "keywords": [
+    "arabic",
+    "hebrew",
+    "persian",
+    "urdu",
+    "rtl",
+    "bidi",
+    "terminal",
+    "claude-code",
+    "opencode",
+    "codex"
+  ],
+  "os": [
+    "darwin"
+  ],
+  "bin": {
+    "rtlwrap": "rtlwrap"
+  },
+  "files": [
+    "rtlwrap",
+    "README.ar.md"
+  ]
+}
