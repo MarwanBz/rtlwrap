@@ -7,9 +7,13 @@ use std::num::NonZeroU16;
 const SYNC_ON: &[u8] = b"\x1b[?2026h";
 const SYNC_OFF: &[u8] = b"\x1b[?2026l";
 
+/// Longest unfinished sequence to hold back before passing it on as it is.
+const HOLD: usize = 64 * 1024;
+
 pub struct Engine {
     shadow: vt100::Parser,
     pending: Vec<u8>,
+    state: S,                // of the output so far, where `pending` starts
     rows: Vec<Vec<Segment>>, // what is currently repainted, per row
     align: bool,
     displaced: bool, // real cursor is at its visual, not logical, place
@@ -29,51 +33,41 @@ enum S {
     Utf8(u8),
 }
 
-/// Length of the prefix that does not end inside an escape or a character.
-fn safe_len(b: &[u8]) -> usize {
-    let (mut s, mut safe) = (S::Ground, 0);
+fn step(s: S, c: u8) -> S {
+    let ground = |c| match c {
+        0xC0..=0xDF => S::Utf8(1),
+        0xE0..=0xEF => S::Utf8(2),
+        0xF0..=0xF7 => S::Utf8(3),
+        _ => S::Ground,
+    };
+    match (s, c) {
+        (_, 0x18 | 0x1a) => S::Ground, // cancel
+        (S::Str, 0x1b) => S::StrEsc,
+        (S::StrEsc, b'\\') => S::Ground,
+        (_, 0x1b) => S::Esc,
+        (S::Esc | S::StrEsc, b'[') => S::Csi,
+        (S::Esc | S::StrEsc, b']' | b'P' | b'_' | b'^' | b'X') => S::Str,
+        (S::Esc | S::StrEsc, 0x20..=0x2f) => S::Esc,
+        (S::Csi, 0x40..=0x7e) => S::Ground,
+        (S::Csi, _) => S::Csi,
+        (S::Str, 7) => S::Ground,
+        (S::Str, _) => S::Str,
+        (S::Utf8(n), 0x80..=0xBF) if n > 1 => S::Utf8(n - 1),
+        (S::Utf8(_), 0x80..=0xBF) | (S::Esc | S::StrEsc, _) => S::Ground,
+        (S::Ground | S::Utf8(_), c) => ground(c),
+    }
+}
+/// Length of the prefix that does not end inside an escape or a character,
+/// and the state after the last byte.
+fn safe_len(mut s: S, b: &[u8]) -> (usize, S) {
+    let mut safe = 0;
     for (i, &c) in b.iter().enumerate() {
-        s = match s {
-            S::Ground => match c {
-                0x1b => S::Esc,
-                0xC0..=0xDF => S::Utf8(1),
-                0xE0..=0xEF => S::Utf8(2),
-                0xF0..=0xF7 => S::Utf8(3),
-                _ => S::Ground,
-            },
-            S::Esc => match c {
-                b'[' => S::Csi,
-                b']' | b'P' | b'_' | b'^' | b'X' => S::Str,
-                0x20..=0x2f => S::Esc,
-                _ => S::Ground,
-            },
-            S::Csi => {
-                if (0x40..=0x7e).contains(&c) {
-                    S::Ground
-                } else {
-                    S::Csi
-                }
-            }
-            S::Str => match c {
-                7 => S::Ground,
-                0x1b => S::StrEsc,
-                _ => S::Str,
-            },
-            S::StrEsc => {
-                if c == b'\\' {
-                    S::Ground
-                } else {
-                    S::Str
-                }
-            }
-            S::Utf8(1) => S::Ground,
-            S::Utf8(n) => S::Utf8(n - 1),
-        };
+        s = step(s, c);
         if matches!(s, S::Ground) {
             safe = i + 1;
         }
     }
-    safe
+    (safe, s)
 }
 fn rfind(h: &[u8], n: &[u8]) -> Option<usize> {
     h.windows(n.len()).rposition(|w| w == n)
@@ -98,6 +92,7 @@ impl Engine {
         Self {
             shadow,
             pending: vec![],
+            state: S::Ground,
             rows: vec![vec![]; rows as usize],
             align,
             displaced: false,
@@ -139,10 +134,24 @@ impl Engine {
     }
 
     pub fn flush(&mut self) -> Vec<u8> {
-        let n = safe_len(&self.pending);
+        let (n, end) = safe_len(self.state, &self.pending);
         if n == 0 {
-            return vec![];
+            if self.pending.len() < HOLD {
+                return vec![];
+            }
+            // A huge or never-ending sequence: let the terminal deal with it.
+            let mut out = if self.displaced {
+                self.cursor_restore().into_bytes()
+            } else {
+                vec![]
+            };
+            self.displaced = false;
+            self.state = end;
+            self.shadow.process(&self.pending);
+            out.append(&mut self.pending);
+            return out;
         }
+        self.state = S::Ground;
         let chunk: Vec<u8> = self.pending.drain(..n).collect();
         let mut body = Vec::with_capacity(chunk.len());
         if self.displaced {
@@ -395,6 +404,20 @@ mod tests {
             real.screen().cell(0, 1).unwrap().fgcolor(),
             vt100::Color::Idx(1)
         );
+    }
+    #[test]
+    fn unfinished_sequences_do_not_freeze_the_screen() {
+        // A cancel, or a new escape, ends the title like it does in a terminal.
+        for end in ["\x18", "\x1b[1m"] {
+            let (out, _) = run(&["\x1b]0;title", end, "שלום"]);
+            assert!(out.len() > 20, "{out:?}");
+        }
+        // One that never ends is passed on, and nothing is painted inside it.
+        let long = format!("\x1b]0;{}", "a".repeat(HOLD));
+        let (out, p) = run(&[&long, "שלום", "\x07", "שלום"]);
+        assert!(out.starts_with(long.as_bytes()));
+        assert!(!out[long.len()..].starts_with(SYNC_ON));
+        assert_eq!(line(&p, 0), "םולש");
     }
     #[test]
     fn replaced_by_english_leaves_nothing_behind() {
