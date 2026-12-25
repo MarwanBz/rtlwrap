@@ -23,18 +23,14 @@ pub fn find(name: &str) -> Option<PathBuf> {
     if name.contains('/') {
         return Some(name.into());
     }
-    // Skip our own folder however we were reached, or we would run ourselves.
     let own = home().join(".rtlwrap/bin");
-    let here = env::current_exe()
-        .ok()
-        .and_then(|p| fs::canonicalize(p.parent()?).ok());
+    let me = env::current_exe().and_then(fs::canonicalize).ok();
     env::split_paths(&env::var_os("PATH")?)
         // A relative entry would run whatever sits in the current folder.
-        .filter(|d| {
-            d.is_absolute() && *d != own && (here.is_none() || fs::canonicalize(d).ok() != here)
-        })
+        .filter(|d| d.is_absolute() && *d != own)
         .map(|d| d.join(name))
-        .find(|p| is_program(p))
+        // Never pick ourselves, or we would start over and over.
+        .find(|p| is_program(p) && (me.is_none() || fs::canonicalize(p).ok() != me))
 }
 
 /// Startup files for the shell in use.
