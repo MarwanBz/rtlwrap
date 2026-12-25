@@ -107,8 +107,9 @@ fn main() {
         libc::cfmakeraw(&mut raw);
         libc::tcsetattr(0, libc::TCSANOW, &raw);
     }
+    let align = std::env::var("RTL_ALIGN").map_or(true, |v| v != "left");
     let (at, early) = cursor();
-    let eng = Arc::new(Mutex::new(Engine::new(rows, cols, at)));
+    let eng = Arc::new(Mutex::new(Engine::new(rows, cols, at, align)));
     let (tx, rx) = mpsc::channel();
 
     let mut reader = pair.master.try_clone_reader().unwrap();

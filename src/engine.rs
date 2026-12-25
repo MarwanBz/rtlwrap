@@ -11,7 +11,8 @@ pub struct Engine {
     shadow: vt100::Parser,
     pending: Vec<u8>,
     rows: Vec<Vec<Segment>>, // what is currently repainted, per row
-    displaced: bool,         // real cursor is at its visual, not logical, place
+    align: bool,
+    displaced: bool, // real cursor is at its visual, not logical, place
 }
 
 fn nz(n: u16) -> NonZeroU16 {
@@ -91,13 +92,14 @@ fn strip_sync(b: &[u8]) -> Vec<u8> {
 }
 
 impl Engine {
-    pub fn new(rows: u16, cols: u16, cursor: (u16, u16)) -> Self {
+    pub fn new(rows: u16, cols: u16, cursor: (u16, u16), align: bool) -> Self {
         let mut shadow = vt100::Parser::new(nz(rows), nz(cols), 0);
         shadow.process(format!("\x1b[{};{}H", cursor.0 + 1, cursor.1 + 1).as_bytes());
         Self {
             shadow,
             pending: vec![],
             rows: vec![vec![]; rows as usize],
+            align,
             displaced: false,
         }
     }
@@ -213,11 +215,12 @@ impl Engine {
                     col: c,
                     width: if cell.is_wide() { 2 } else { 1 },
                     text: cell.contents().to_string(),
+                    bg: cell.bgcolor(),
                 })
             })
             .collect();
         if any {
-            plan_row(&cells, inherit)
+            plan_row(&cells, inherit, self.align)
         } else {
             vec![]
         }
@@ -325,7 +328,7 @@ impl Engine {
 mod tests {
     use super::*;
     fn run(chunks: &[&str]) -> (Vec<u8>, vt100::Parser) {
-        let mut e = Engine::new(5, 40, (0, 0));
+        let mut e = Engine::new(5, 40, (0, 0), false);
         let mut real = vt100::Parser::new(nz(5), nz(40), 100);
         let mut all = vec![];
         for c in chunks {
@@ -352,7 +355,7 @@ mod tests {
     #[test]
     fn split_utf8_and_escape() {
         let b = "\x1b[31mשלום".as_bytes();
-        let mut e = Engine::new(5, 40, (0, 0));
+        let mut e = Engine::new(5, 40, (0, 0), false);
         let mut real = vt100::Parser::new(nz(5), nz(40), 0);
         for x in b {
             e.push(&[*x]);

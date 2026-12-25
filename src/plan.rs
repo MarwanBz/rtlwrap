@@ -7,6 +7,7 @@ pub struct Cell {
     pub col: u16,
     pub width: u16,
     pub text: String,
+    pub bg: vt100::Color,
 }
 #[derive(Clone, Debug, PartialEq)]
 pub struct Glyph {
@@ -62,13 +63,20 @@ fn mirror(s: &str) -> String {
 }
 
 /// Plan a row. `inherit`: the row above was right-to-left, so this one may be
-/// the rest of its paragraph.
-pub fn plan_row(cells: &[Cell], inherit: bool) -> Vec<Segment> {
+/// the rest of its paragraph. `align`: mirror right-to-left lines to the right.
+pub fn plan_row(cells: &[Cell], inherit: bool, align: bool) -> Vec<Segment> {
     let blank = |i: usize| cells[i].text.trim().is_empty();
     let wall = |i: usize| is_wall(&cells[i].text);
     let mut out = Vec::new();
-    let mut i = 0;
+    let (mut i, mut field) = (0, 0); // field: first cell after the last wall
     while i < cells.len() {
+        // Only borders start a new field; "⏺" and "❯" sit in the margin.
+        if cells[i]
+            .text
+            .starts_with(|c| matches!(c, '\u{2500}'..='\u{259F}'))
+        {
+            field = i + 1;
+        }
         if blank(i) || wall(i) {
             i += 1;
             continue;
@@ -94,7 +102,31 @@ pub fn plan_row(cells: &[Cell], inherit: bool) -> Vec<Segment> {
             continue;
         }
         let rtl = base_is_rtl(&cells[text..end], inherit);
-        out.push(plan_segment(&cells[text..end], rtl));
+        if !(rtl && align) {
+            out.push(plan_segment(&cells[text..end], rtl));
+            continue;
+        }
+        // Blank cells of the same background, up to the next content.
+        let mut room = end;
+        while room < cells.len()
+            && blank(room)
+            && !wall(room)
+            && cells[room].bg == cells[end - 1].bg
+        {
+            room += 1;
+        }
+        if room < cells.len() && !blank(room) && !wall(room) {
+            room = room.saturating_sub(2);
+        }
+        let right = room.saturating_sub(start - field).max(end);
+        // Bullets travel with the sentence; a prompt sign stays put.
+        let from = if matches!(cells[start].text.as_str(), ">" | "$") {
+            text
+        } else {
+            start
+        };
+        out.push(plan_segment(&cells[from..right], true));
+        i = right;
     }
     out
 }
@@ -180,13 +212,14 @@ mod tests {
                 col: i as u16,
                 width: 1,
                 text: c.to_string(),
+                bg: vt100::Color::Default,
             })
             .collect()
     }
-    fn vis(s: &str) -> String {
+    fn draw(s: &str, align: bool) -> String {
         let cells = row(s);
         let mut out: Vec<String> = cells.iter().map(|c| c.text.clone()).collect();
-        for seg in plan_row(&cells, false) {
+        for seg in plan_row(&cells, false, align) {
             let g: Vec<_> = seg.glyphs.iter().filter(|g| g.width > 0).collect();
             for (k, g) in g.iter().enumerate() {
                 out[seg.start as usize + k] = g.text.clone();
@@ -194,10 +227,40 @@ mod tests {
         }
         out.concat()
     }
+    fn vis(s: &str) -> String {
+        draw(s, false)
+    }
     #[test]
     fn lam_alef_is_one_glyph_without_a_hole() {
         assert_eq!(vis("لا"), " \u{FEFB}");
         assert_eq!(vis("سلا"), " \u{FEFC}\u{FEB3}");
+    }
+    #[test]
+    fn aligned_line_mirrors_its_margin() {
+        assert_eq!(draw("  שלום      ", true), "      םולש  ");
+        assert_eq!(draw("│ שלום     │", true), "│     םולש │");
+    }
+    #[test]
+    fn bullets_move_right_and_prompts_stay() {
+        assert_eq!(draw("  - שלום    ", true), "    םולש -  ");
+        assert_eq!(draw("❯ שלום      ", true), "❯     םולש  ");
+    }
+    #[test]
+    fn english_lines_and_comments_do_not_move() {
+        assert_eq!(draw("run שלום      ", true), "run םולש      ");
+        assert_eq!(draw("// שלום      ", true), "// םולש      ");
+    }
+    #[test]
+    fn a_coloured_side_panel_ends_the_room() {
+        let mut r = row("שלום            ");
+        for c in &mut r[10..] {
+            c.bg = vt100::Color::Idx(4);
+        }
+        assert_eq!(plan_row(&r, false, true)[0].width(), 10);
+    }
+    #[test]
+    fn side_panel_is_not_overrun() {
+        assert_eq!(draw("שלום          menu", true), "        םולש  menu");
     }
     #[test]
     fn hebrew_with_filename() {
@@ -221,6 +284,6 @@ mod tests {
     }
     #[test]
     fn plain_text_has_no_plan() {
-        assert!(plan_row(&row("ls -la │ héllo"), false).is_empty());
+        assert!(plan_row(&row("ls -la │ héllo"), false, true).is_empty());
     }
 }
