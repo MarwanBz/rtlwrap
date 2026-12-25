@@ -141,6 +141,27 @@ fn base_is_rtl(part: &[Cell], inherit: bool) -> bool {
         }) == Some(true)
 }
 
+/// The Unicode rules flip "2026-12-15" to "15-12-2026" after an Arabic letter,
+/// and move the sign in "50%", "+966" or "#113" to the other side. In a terminal
+/// those must read as written, so the algorithm is shown a stand-in of the same
+/// length that it treats as part of the number.
+fn keep_numbers_whole(texts: &[String]) -> String {
+    let one = |i: usize| texts.get(i).and_then(|t| t.chars().next()).unwrap_or(' ');
+    let digit = |i: usize| one(i).is_numeric();
+    (0..texts.len())
+        .map(|i| {
+            let after = i > 0 && digit(i - 1);
+            let word_start = i == 0 || matches!(one(i - 1), ' ' | '(' | '[' | '"' | ':');
+            match texts[i].as_str() {
+                "-" if after && digit(i + 1) => ",",
+                "%" if after => "0",
+                "+" | "-" | "#" | "$" if word_start && digit(i + 1) => "0",
+                t => t,
+            }
+        })
+        .collect()
+}
+
 fn plan_segment(part: &[Cell], rtl: bool) -> Segment {
     let texts: Vec<String> = part
         .iter()
@@ -152,7 +173,7 @@ fn plan_segment(part: &[Cell], rtl: bool) -> Segment {
             }
         })
         .collect();
-    let line = texts.concat();
+    let line = keep_numbers_whole(&texts);
     let base = if rtl { Level::rtl() } else { Level::ltr() };
     let info = BidiInfo::new(&line, Some(base));
     let byte_levels = info.reordered_levels(&info.paragraphs[0], 0..line.len());
@@ -292,6 +313,31 @@ mod tests {
     #[test]
     fn borders_and_prompt_stay() {
         assert_eq!(vis("│ ❯ שלום │"), "│ ❯ םולש │");
+    }
+    #[test]
+    fn numbers_read_as_written() {
+        for n in [
+            "2026-12-15",
+            "050-123-4567",
+            "+966501234567",
+            "50%",
+            "#113",
+            "$20",
+            "-5",
+            "1.4.0",
+            "10:30",
+            "15/12/2026",
+            "٢٠٢٦-١٢-١٥",
+        ] {
+            for word in ["رقم", "אב"] {
+                let got = draw(&format!("{word} {n} {word}"), false);
+                assert!(got.contains(n), "{n} became {got}");
+            }
+        }
+    }
+    #[test]
+    fn a_dash_between_words_still_flips() {
+        assert_eq!(vis("אב - גד"), "דג - בא");
     }
     #[test]
     fn brackets_mirror() {
