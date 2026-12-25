@@ -322,6 +322,18 @@ impl Engine {
         }
         c
     }
+    pub fn to_logical(&self, r: u16, c: u16) -> u16 {
+        for seg in self.rows.get(r as usize).into_iter().flatten() {
+            let mut v = seg.start;
+            for g in &seg.glyphs {
+                if (v..v + g.width).contains(&c) {
+                    return g.src;
+                }
+                v += g.width;
+            }
+        }
+        c
+    }
 }
 
 #[cfg(test)]

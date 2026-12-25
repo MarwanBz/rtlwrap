@@ -69,6 +69,31 @@ fn cursor() -> ((u16, u16), Vec<u8>) {
     ((0, 0), got)
 }
 
+/// Point SGR mouse reports at the character the user sees.
+fn fix_mouse(b: &[u8], eng: &Mutex<Engine>) -> Vec<u8> {
+    let (mut out, mut i) = (Vec::with_capacity(b.len()), 0);
+    while i < b.len() {
+        if b[i..].starts_with(b"\x1b[<") {
+            if let Some(e) = b[i..].iter().position(|c| matches!(c, b'M' | b'm')) {
+                let f: Vec<u16> = std::str::from_utf8(&b[i + 3..i + e])
+                    .unwrap_or("")
+                    .split(';')
+                    .filter_map(|x| x.parse().ok())
+                    .collect();
+                if let [k, x, y] = f[..] {
+                    let x = eng.lock().unwrap().to_logical(y.max(1) - 1, x.max(1) - 1) + 1;
+                    out.extend(format!("\x1b[<{k};{x};{y}{}", b[i + e] as char).bytes());
+                    i += e + 1;
+                    continue;
+                }
+            }
+        }
+        out.push(b[i]);
+        i += 1;
+    }
+    out
+}
+
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     if args.is_empty() || args[0] == "--help" {
@@ -124,11 +149,12 @@ fn main() {
         let _ = t.send(Msg::Eof);
     });
     let mut writer = pair.master.take_writer().unwrap();
+    let e = eng.clone();
     std::thread::spawn(move || {
         let _ = writer.write_all(&early);
         let mut b = [0u8; 65536];
         while let Ok(n @ 1..) = std::io::stdin().read(&mut b) {
-            if writer.write_all(&b[..n]).is_err() {
+            if writer.write_all(&fix_mouse(&b[..n], &e)).is_err() {
                 return;
             }
         }
