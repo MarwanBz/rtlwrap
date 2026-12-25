@@ -29,7 +29,10 @@ pub fn find(name: &str) -> Option<PathBuf> {
         .ok()
         .and_then(|p| fs::canonicalize(p.parent()?).ok());
     env::split_paths(&env::var_os("PATH")?)
-        .filter(|d| *d != own && (here.is_none() || fs::canonicalize(d).ok() != here))
+        // A relative entry would run whatever sits in the current folder.
+        .filter(|d| {
+            d.is_absolute() && *d != own && (here.is_none() || fs::canonicalize(d).ok() != here)
+        })
         .map(|d| d.join(name))
         .find(|p| is_program(p))
 }
