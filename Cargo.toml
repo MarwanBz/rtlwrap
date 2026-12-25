@@ -2,6 +2,11 @@
 name = "rtlwrap"
 version = "0.1.0"
 edition = "2021"
+license = "MIT"
+repository = "https://github.com/MarwanBz/rtlwrap"
+readme = "README.md"
+keywords = ["arabic", "bidi", "rtl", "terminal", "hebrew"]
+categories = ["command-line-utilities"]
 description = "Readable Arabic, Hebrew, Persian and Urdu in any terminal app"
 
 [dependencies]
