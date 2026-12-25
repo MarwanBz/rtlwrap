@@ -43,9 +43,9 @@ rtlwrap claude
 | Terminal | |
 | --- | --- |
 | Ghostty 1.4 on macOS | Tested, also inside herdr |
-| Kitty, Alacritty, WezTerm, Linux terminals | Should work, not tested yet |
+| Kitty, Alacritty, WezTerm on macOS | Should work, not tested yet |
 | VS Code, Terminal.app, iTerm2 | Turns itself off, because they or the app may already reorder the text |
-| Windows | Not supported |
+| Linux, Windows | Not supported yet |
 
 Tested with Claude Code, OpenCode and Codex. Reports about other setups are welcome.
 
@@ -55,6 +55,7 @@ Tested with Claude Code, OpenCode and Codex. Reports about other setups are welc
 - A wrapped line of an Arabic paragraph that holds only English stays on the left.
 - Clickable links and strikethrough are lost on right-to-left lines.
 - Some letters used in Pashto, Kurdish and Sindhi are not joined.
+- While an app asks you to approve a command, remember that a line with right-to-left text is shown reordered. Hidden direction characters are ignored, so they cannot disguise it.
 - If your terminal reorders the text itself, it will be flipped twice. Turn one of the two off.
 
 ## Options

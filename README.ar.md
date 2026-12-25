@@ -37,9 +37,9 @@ rtlwrap install
 ## أين يعمل
 
 - مجرّب على Ghostty 1.4 في macOS.
-- يُفترض أن يعمل على Kitty وAlacritty وWezTerm وطرفيات Linux، لكنه لم يُجرَّب عليها بعد.
+- يُفترض أن يعمل على Kitty وAlacritty وWezTerm في macOS، لكنه لم يُجرَّب عليها بعد.
 - يوقف نفسه في VS Code وTerminal.app وiTerm2، لأن النص قد يُرتَّب هناك مسبقًا.
-- لا يدعم Windows.
+- لا يدعم Linux وWindows حاليًا.
 
 ## حدود معروفة
 
