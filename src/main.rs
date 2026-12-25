@@ -171,6 +171,16 @@ fn main() {
         libc::cfmakeraw(&mut raw);
         libc::tcsetattr(0, libc::TCSANOW, &raw);
     }
+    // Leave a usable terminal behind even if we crash or are killed.
+    let restore = move || unsafe {
+        libc::tcsetattr(0, libc::TCSANOW, &saved);
+    };
+    let report = std::panic::take_hook();
+    std::panic::set_hook(Box::new(move |info| {
+        restore();
+        report(info);
+        std::process::exit(1);
+    }));
     let align = std::env::var("RTLWRAP_ALIGN").map_or(true, |v| v != "left");
     let (at, early) = cursor();
     let eng = Arc::new(Mutex::new(Engine::new(rows, cols, at, align)));
@@ -207,9 +217,14 @@ fn main() {
             }
         }
     });
-    let mut signals = signal_hook::iterator::Signals::new([libc::SIGWINCH]).unwrap();
+    let mut signals =
+        signal_hook::iterator::Signals::new([libc::SIGWINCH, libc::SIGTERM, libc::SIGHUP]).unwrap();
     std::thread::spawn(move || {
-        for _ in signals.forever() {
+        for signal in signals.forever() {
+            if signal != libc::SIGWINCH {
+                restore();
+                std::process::exit(128 + signal);
+            }
             if tx.send(Msg::Resize).is_err() {
                 return;
             }
@@ -288,6 +303,6 @@ fn main() {
         }
     }
     let code = child.wait().map_or(1, |s| s.exit_code() as i32);
-    unsafe { libc::tcsetattr(0, libc::TCSANOW, &saved) };
+    restore();
     std::process::exit(code);
 }
