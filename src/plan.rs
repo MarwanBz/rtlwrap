@@ -29,8 +29,13 @@ impl Segment {
     }
 }
 
+/// Invisible characters that force a direction. Honouring them would let hidden
+/// text disguise a command on screen, so they never affect the order.
+fn is_direction_control(c: char) -> bool {
+    matches!(c, '\u{61C}' | '\u{200E}' | '\u{200F}' | '\u{202A}'..='\u{202E}' | '\u{2066}'..='\u{2069}')
+}
 fn is_rtl(c: char) -> bool {
-    matches!(bidi_class(c), BidiClass::R | BidiClass::AL)
+    !is_direction_control(c) && matches!(bidi_class(c), BidiClass::R | BidiClass::AL)
 }
 pub fn has_rtl(s: &str) -> bool {
     !s.is_ascii() && s.chars().any(is_rtl)
@@ -134,11 +139,15 @@ fn base_is_rtl(part: &[Cell], inherit: bool) -> bool {
         return false; // code comments keep their place
     }
     inherit
-        || line.chars().find_map(|c| match bidi_class(c) {
-            BidiClass::L => Some(false),
-            BidiClass::R | BidiClass::AL => Some(true),
-            _ => None,
-        }) == Some(true)
+        || line
+            .chars()
+            .filter(|c| !is_direction_control(*c))
+            .find_map(|c| match bidi_class(c) {
+                BidiClass::L => Some(false),
+                BidiClass::R | BidiClass::AL => Some(true),
+                _ => None,
+            })
+            == Some(true)
 }
 
 /// The Unicode rules flip "2026-12-15" to "15-12-2026" after an Arabic letter,
@@ -166,10 +175,15 @@ fn plan_segment(part: &[Cell], rtl: bool) -> Segment {
     let texts: Vec<String> = part
         .iter()
         .map(|c| {
-            if c.text.is_empty() {
+            let t: String = c
+                .text
+                .chars()
+                .filter(|c| !is_direction_control(*c))
+                .collect();
+            if t.is_empty() {
                 " ".into()
             } else {
-                c.text.clone()
+                t
             }
         })
         .collect();
@@ -338,6 +352,35 @@ mod tests {
     #[test]
     fn a_dash_between_words_still_flips() {
         assert_eq!(vis("אב - גד"), "דג - בא");
+    }
+    #[test]
+    fn hidden_direction_controls_cannot_reorder_a_command() {
+        let word = [
+            "ש",
+            "\u{202E}r",
+            "m",
+            " ",
+            "x\u{202C}",
+            "\u{2067} ",
+            "l",
+            "s\u{2069}",
+        ];
+        let cells: Vec<Cell> = word
+            .iter()
+            .enumerate()
+            .map(|(i, t)| Cell {
+                col: i as u16,
+                width: 1,
+                text: t.to_string(),
+                bg: vt100::Color::Default,
+            })
+            .collect();
+        let text: String = plan_row(&cells, false, false)[0]
+            .glyphs
+            .iter()
+            .map(|g| g.text.as_str())
+            .collect();
+        assert_eq!(text, "rm x lsש");
     }
     #[test]
     fn brackets_mirror() {
