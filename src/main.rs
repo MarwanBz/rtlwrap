@@ -97,20 +97,22 @@ fn fix_mouse(b: &[u8], eng: &Mutex<Engine>) -> Vec<u8> {
 
 fn main() {
     let mut args: Vec<String> = std::env::args().collect();
-    let called = args[0].rsplit('/').next().unwrap_or("rtl").to_string();
-    if called == "rtl" {
+    let called = args[0].rsplit('/').next().unwrap_or("rtlwrap").to_string();
+    if called == "rtlwrap" {
         args.remove(0);
         let done = match args.first().map(String::as_str) {
             Some("install") => setup::install(),
             Some("uninstall") => setup::uninstall(),
             None | Some("--help") => {
-                eprintln!("usage: rtl install | rtl uninstall | rtl <command> [args...]");
+                eprintln!(
+                    "usage: rtlwrap install | rtlwrap uninstall | rtlwrap <command> [args...]"
+                );
                 std::process::exit(2);
             }
             _ => Ok(()),
         };
         if let Err(e) = &done {
-            eprintln!("rtl: {e}");
+            eprintln!("rtlwrap: {e}");
             std::process::exit(1);
         }
         if matches!(args[0].as_str(), "install" | "uninstall") {
@@ -120,17 +122,17 @@ fn main() {
         args[0] = called.clone(); // installed under the agent's own name
     }
     let Some(program) = setup::find(&args[0]) else {
-        eprintln!("rtl: {}: command not found", args[0]);
+        eprintln!("rtlwrap: {}: command not found", args[0]);
         std::process::exit(127);
     };
     let tty = std::io::stdin().is_terminal() && std::io::stdout().is_terminal();
     // These reorder right-to-left text themselves; doing it twice undoes it.
     let host = std::env::var("TERM_PROGRAM").unwrap_or_default();
     let own_bidi =
-        called != "rtl" && matches!(host.as_str(), "vscode" | "Apple_Terminal" | "iTerm.app");
-    if !tty || own_bidi || std::env::var_os("RTL_ACTIVE").is_some() {
+        called != "rtlwrap" && matches!(host.as_str(), "vscode" | "Apple_Terminal" | "iTerm.app");
+    if !tty || own_bidi || std::env::var_os("RTLWRAP_ACTIVE").is_some() {
         let e = std::process::Command::new(&program).args(&args[1..]).exec();
-        eprintln!("rtl: {}: {e}", args[0]);
+        eprintln!("rtlwrap: {}: {e}", args[0]);
         std::process::exit(127);
     }
     let (rows, cols) = size();
@@ -141,13 +143,13 @@ fn main() {
             pixel_width: 0,
             pixel_height: 0,
         })
-        .expect("rtl: cannot open a pty");
+        .expect("rtlwrap: cannot open a pty");
     let mut cmd = CommandBuilder::new(&program);
     cmd.args(&args[1..]);
     cmd.cwd(std::env::current_dir().unwrap());
-    cmd.env("RTL_ACTIVE", "1");
+    cmd.env("RTLWRAP_ACTIVE", "1");
     let mut child = pair.slave.spawn_command(cmd).unwrap_or_else(|e| {
-        eprintln!("rtl: {e}");
+        eprintln!("rtlwrap: {e}");
         std::process::exit(127)
     });
     drop(pair.slave);
@@ -159,7 +161,7 @@ fn main() {
         libc::cfmakeraw(&mut raw);
         libc::tcsetattr(0, libc::TCSANOW, &raw);
     }
-    let align = std::env::var("RTL_ALIGN").map_or(true, |v| v != "left");
+    let align = std::env::var("RTLWRAP_ALIGN").map_or(true, |v| v != "left");
     let (at, early) = cursor();
     let eng = Arc::new(Mutex::new(Engine::new(rows, cols, at, align)));
     let (tx, rx) = mpsc::channel();

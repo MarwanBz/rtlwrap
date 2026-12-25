@@ -147,7 +147,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "rtl"
+name = "rtlwrap"
 version = "0.1.0"
 dependencies = [
  "libc",
