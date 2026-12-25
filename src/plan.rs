@@ -106,13 +106,10 @@ pub fn plan_row(cells: &[Cell], inherit: bool, align: bool) -> Vec<Segment> {
             out.push(plan_segment(&cells[text..end], rtl));
             continue;
         }
-        // Blank cells of the same background, up to the next content.
+        // Blank cells of one background, up to the next content. Compared with
+        // each other, not with the text: selecting text changes its background.
         let mut room = end;
-        while room < cells.len()
-            && blank(room)
-            && !wall(room)
-            && cells[room].bg == cells[end - 1].bg
-        {
+        while room < cells.len() && blank(room) && !wall(room) && cells[room].bg == cells[end].bg {
             room += 1;
         }
         if room < cells.len() && !blank(room) && !wall(room) {
@@ -249,6 +246,24 @@ mod tests {
     fn english_lines_and_comments_do_not_move() {
         assert_eq!(draw("run שלום      ", true), "run םולש      ");
         assert_eq!(draw("// שלום      ", true), "// םולש      ");
+    }
+    #[test]
+    fn selecting_text_does_not_move_it() {
+        let plain = row("  שלום      ");
+        let mut selected = plain.clone();
+        for c in &mut selected[2..6] {
+            c.bg = vt100::Color::Idx(7);
+        }
+        assert_eq!(
+            plan_row(&plain, false, true),
+            plan_row(&selected, false, true)
+        );
+        // Half of the word selected, as during a drag.
+        let mut part = plain.clone();
+        for c in &mut part[4..6] {
+            c.bg = vt100::Color::Idx(7);
+        }
+        assert_eq!(plan_row(&plain, false, true), plan_row(&part, false, true));
     }
     #[test]
     fn a_coloured_side_panel_ends_the_room() {
