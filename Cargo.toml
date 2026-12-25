@@ -1,0 +1,17 @@
+[package]
+name = "rtl"
+version = "0.1.0"
+edition = "2021"
+description = "Readable Arabic, Hebrew, Persian and Urdu in any terminal app"
+
+[dependencies]
+libc = "0.2"
+portable-pty = "0.9"
+signal-hook = "0.3"
+unicode-bidi = "0.3.18"
+vt100 = "0.18.1"
+
+[profile.release]
+lto = true
+strip = true
+codegen-units = 1
