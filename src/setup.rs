@@ -34,13 +34,21 @@ pub fn find(name: &str) -> Option<PathBuf> {
         .find(|p| is_program(p))
 }
 
-/// Startup files for the shell in use. Bash on macOS reads only .bash_profile.
+/// Startup files for the shell in use.
 fn startup_files(shell: &str) -> Vec<PathBuf> {
     match shell.rsplit('/').next() {
-        Some("bash") if cfg!(target_os = "macos") => {
-            vec![home().join(".bash_profile"), home().join(".bashrc")]
+        Some("bash") => {
+            // Login shells read only the first of these that exists, and a new
+            // .bash_profile would hide the others.
+            let login = [".bash_profile", ".bash_login", ".profile"].map(|f| home().join(f));
+            let mut files = vec![home().join(".bashrc")];
+            match login.iter().find(|p| p.exists()) {
+                Some(p) => files.push(p.clone()),
+                None if cfg!(target_os = "macos") => files.push(login[0].clone()),
+                None => {}
+            }
+            files
         }
-        Some("bash") => vec![home().join(".bashrc")],
         _ => vec![env::var_os("ZDOTDIR")
             .map_or_else(home, PathBuf::from)
             .join(".zshrc")],
