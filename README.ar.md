@@ -2,44 +2,45 @@
 
 # rtlwrap
 
-نص عربي وفارسي وأردي وعبري مقروء داخل تطبيقات الطرفية مثل Claude Code وOpenCode وCodex.
+**العربية معكوسة في Claude Code على جهاز الماك؟ هذا هو الحل.**
 
 [English](README.md)
 
-كثير من برامج الطرفية تعرض العربية معكوسة وبحروف منفصلة. يقف `rtlwrap` بين التطبيق والطرفية ويصحّح النص قبل ظهوره على الشاشة:
-
-- ترتيب صحيح للكلمات، حتى مع الإنجليزية وأسماء الملفات والأرقام
-- حروف متصلة، و«لا» بشكلها الصحيح
-- محاذاة إلى اليمين، ومعها النقاط في القوائم
-- المؤشر في مكان الحرف التالي، حتى في خانة الكتابة
-
-وكل ما عدا ذلك يمر كما هو دون تغيير.
+![الرد نفسه قبل rtlwrap وبعده](docs/before-after.png)
 
 ## التثبيت
 
-تحتاج حاليًا إلى [Rust](https://rustup.rs).
+الصق هذا السطر في الطرفية:
 
 <div dir="ltr">
 
 ```sh
-cargo install --git https://github.com/MarwanBz/rtlwrap
-rtlwrap install
+curl -fsSL https://raw.githubusercontent.com/MarwanBz/rtlwrap/main/install.sh | sh
 ```
 
 </div>
 
-افتح تبويبًا جديدًا وشغّل `claude` أو `opencode` أو `codex` أو `gemini` كالمعتاد.
+افتح تبويبًا جديدًا وشغّل `claude` كالمعتاد. انتهى.
 
-لإزالته: `rtlwrap uninstall`
+يصلح أيضًا الفارسية والأردية والعبرية، ويعمل مع OpenCode وCodex. تحتاج إلى ماك بمعالج Apple.
 
-لإبقاء النص على اليسار: `RTLWRAP_ALIGN=left`
+## الإزالة
+
+<div dir="ltr">
+
+```sh
+rtlwrap uninstall
+```
+
+</div>
 
 ## أين يعمل
 
-- مجرّب على Ghostty 1.4 في macOS.
-- يُفترض أن يعمل على Kitty وAlacritty وWezTerm في macOS، لكنه لم يُجرَّب عليها بعد.
+- مجرّب على Ghostty.
+- يُفترض أن يعمل على Kitty وAlacritty وWezTerm، لكنه لم يُجرَّب عليها بعد.
 - يوقف نفسه في VS Code وTerminal.app وiTerm2، لأن النص قد يُرتَّب هناك مسبقًا.
-- لا يدعم Linux وWindows حاليًا.
+
+لإبقاء النص على اليسار: `export RTLWRAP_ALIGN=left`
 
 ## حدود معروفة
 

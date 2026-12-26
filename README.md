@@ -1,53 +1,40 @@
 # rtlwrap
 
-Readable Arabic, Persian, Urdu and Hebrew in terminal apps such as Claude Code, OpenCode and Codex.
+**Arabic is broken in Claude Code on your Mac. This fixes it.**
 
 [العربية](README.ar.md)
 
-Many terminals draw right-to-left text backwards, with the letters apart. `rtlwrap` sits between the app and your terminal and fixes the text on its way to the screen:
-
-- words in the right order, also when mixed with English, file names and numbers
-- Arabic letters joined, with لا as one shape
-- lines aligned to the right, bullets included
-- the cursor where the next letter goes, also in the input box
-
-Everything else passes through untouched. With no right-to-left text on screen, the output is byte for byte what the app sent.
+![The same Claude reply before and with rtlwrap](docs/before-after.png)
 
 ## Install
 
-You need [Rust](https://rustup.rs) for now.
+Paste this in your terminal:
 
 ```sh
-cargo install --git https://github.com/MarwanBz/rtlwrap
-rtlwrap install
+curl -fsSL https://raw.githubusercontent.com/MarwanBz/rtlwrap/main/install.sh | sh
 ```
 
-Open a new tab and run `claude`, `opencode`, `codex` or `gemini` as usual.
+Open a new tab and run `claude` as usual. That's it.
 
-To wrap other programs too:
+It also fixes Persian, Urdu and Hebrew, and works with OpenCode and Codex. You need a Mac with Apple silicon.
 
-```sh
-rtlwrap install aider
-```
-
-`rtlwrap install` puts copies of itself, named after each program, in `~/.rtlwrap/bin`, and adds that folder to your PATH in your shell's startup file. `rtlwrap uninstall` removes both.
-
-To try it without installing anything:
+## Remove
 
 ```sh
-rtlwrap claude
+rtlwrap uninstall
 ```
 
 ## Where it works
 
 | Terminal | |
 | --- | --- |
-| Ghostty 1.4 on macOS | Tested, also inside herdr |
-| Kitty, Alacritty, WezTerm on macOS | Should work, not tested yet |
-| VS Code, Terminal.app, iTerm2 | Turns itself off, because they or the app may already reorder the text |
-| Linux, Windows | Not supported yet |
+| Ghostty | Tested |
+| Kitty, Alacritty, WezTerm | Should work, not tested yet |
+| VS Code, Terminal.app, iTerm2 | Turns itself off, because the text may already be reordered there |
 
-Tested with Claude Code, OpenCode and Codex. Reports about other setups are welcome.
+Something looks wrong? [Open an issue](https://github.com/MarwanBz/rtlwrap/issues) with a screenshot and the name of your terminal.
+
+---
 
 ## Known limits
 
@@ -60,11 +47,11 @@ Tested with Claude Code, OpenCode and Codex. Reports about other setups are welc
 
 ## Options
 
-| Variable | |
-| --- | --- |
-| `RTLWRAP_ALIGN=left` | Keep right-to-left lines on the left |
+Keep the text on the left: `export RTLWRAP_ALIGN=left`
 
-To skip `rtlwrap` once, run the program by its full path.
+Wrap another program: `rtlwrap install aider`
+
+The installer puts copies of `rtlwrap`, named after each program, in `~/.rtlwrap/bin`, and adds that folder to your PATH. It makes no network connections once installed and stores nothing you type.
 
 ## How it works
 
@@ -77,6 +64,10 @@ One deliberate difference from the standard: dates, phone numbers and signs such
 - [rtl-terminal](https://github.com/MohammedSaud404/rtl-terminal), a Claude Code plugin for Windows Terminal and VS Code
 - [agent-rtl](https://github.com/mehbylabs/agent-rtl), a similar idea for several agents, written for Node
 - [Ghostty #1442](https://github.com/ghostty-org/ghostty/issues/1442), where native support is being planned
+
+## Build it yourself
+
+With [Rust](https://rustup.rs): `cargo install --git https://github.com/MarwanBz/rtlwrap && rtlwrap install`
 
 ## License
 
