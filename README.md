@@ -4,7 +4,13 @@
 
 [العربية](README.ar.md)
 
-![The same Claude reply before and with rtlwrap](docs/before-after.png)
+**Before**
+
+![Claude Code in Ghostty, with Arabic text backwards and broken apart](docs/before.png)
+
+**With rtlwrap**
+
+![The same reply, joined, in order and aligned to the right](docs/after.png)
 
 ## Install
 

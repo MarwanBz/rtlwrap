@@ -6,7 +6,13 @@
 
 [English](README.md)
 
-![الرد نفسه قبل rtlwrap وبعده](docs/before-after.png)
+**قبل**
+
+![Claude Code في Ghostty والنص العربي معكوس ومفكك](docs/before.png)
+
+**مع rtlwrap**
+
+![الرد نفسه بحروف متصلة وترتيب صحيح ومحاذاة إلى اليمين](docs/after.png)
 
 ## التثبيت
 
