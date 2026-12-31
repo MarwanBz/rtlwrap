@@ -1,4 +1,4 @@
-//! `rtlwrap install`: the wrapper takes the agents' own names, in a folder that
+//! `term-rtl install`: the wrapper takes the agents' own names, in a folder that
 //! comes first on PATH. Shortcuts, scripts and tools that look for "claude"
 //! keep working, and the wrapper then runs the real program.
 use std::os::unix::fs::PermissionsExt;
@@ -7,12 +7,12 @@ use std::{env, fs, io};
 
 const AGENTS: &[&str] = &["claude", "opencode", "codex", "gemini"];
 const LINE: &str =
-    "export PATH=\"$HOME/.rtlwrap/bin:$PATH\" # rtlwrap: readable Arabic in terminal apps";
-const FISH: &str = "set -gx PATH $HOME/.rtlwrap/bin $PATH
+    "export PATH=\"$HOME/.term-rtl/bin:$PATH\" # term-rtl: readable Arabic in terminal apps";
+const FISH: &str = "set -gx PATH $HOME/.term-rtl/bin $PATH
 ";
 
 fn home() -> PathBuf {
-    PathBuf::from(env::var_os("HOME").expect("rtlwrap: HOME is not set"))
+    PathBuf::from(env::var_os("HOME").expect("term-rtl: HOME is not set"))
 }
 fn is_program(p: &Path) -> bool {
     p.metadata()
@@ -23,7 +23,7 @@ pub fn find(name: &str) -> Option<PathBuf> {
     if name.contains('/') {
         return Some(name.into());
     }
-    let own = home().join(".rtlwrap/bin");
+    let own = home().join(".term-rtl/bin");
     let me = env::current_exe().and_then(fs::canonicalize).ok();
     env::split_paths(&env::var_os("PATH")?)
         // A relative entry would run whatever sits in the current folder.
@@ -54,7 +54,7 @@ fn startup_files(shell: &str) -> Vec<PathBuf> {
     }
 }
 fn fish_file() -> PathBuf {
-    home().join(".config/fish/conf.d/rtlwrap.fish")
+    home().join(".config/fish/conf.d/term-rtl.fish")
 }
 
 fn add_line(rc: &Path) -> io::Result<()> {
@@ -92,7 +92,7 @@ fn remove_line(rc: &Path) -> io::Result<()> {
 
 /// Wrap the known agents found on PATH, plus any other program named.
 pub fn install(extra: &[String]) -> io::Result<()> {
-    let bin = home().join(".rtlwrap/bin");
+    let bin = home().join(".term-rtl/bin");
     let me = env::current_exe()?;
     if let Some(bad) = extra.iter().find(|n| n.contains('/') || find(n).is_none()) {
         return Err(io::Error::new(
@@ -112,7 +112,7 @@ pub fn install(extra: &[String]) -> io::Result<()> {
             .map(String::as_str)
             .filter(|n| !AGENTS.contains(n)),
     );
-    for name in names.iter().chain([&"rtlwrap"]) {
+    for name in names.iter().chain([&"term-rtl"]) {
         // Replace by rename, so copies that are running stay intact.
         let tmp = bin.join(format!(".{name}.new"));
         fs::copy(&me, &tmp)?;
@@ -128,7 +128,7 @@ pub fn install(extra: &[String]) -> io::Result<()> {
         }
     }
     println!("Done: {}. Open a new tab to use it.", names.join(", "));
-    println!("Undo with: rtlwrap uninstall");
+    println!("Undo with: term-rtl uninstall");
     Ok(())
 }
 
@@ -139,7 +139,7 @@ pub fn uninstall() -> io::Result<()> {
         }
     }
     let _ = fs::remove_file(fish_file());
-    match fs::remove_dir_all(home().join(".rtlwrap")) {
+    match fs::remove_dir_all(home().join(".term-rtl")) {
         Err(e) if e.kind() != io::ErrorKind::NotFound => return Err(e),
         _ => println!("Removed. Open a new tab."),
     }

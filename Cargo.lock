@@ -147,17 +147,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "rtlwrap"
-version = "0.1.0"
-dependencies = [
- "libc",
- "portable-pty",
- "signal-hook",
- "unicode-bidi",
- "vt100",
-]
-
-[[package]]
 name = "serial2"
 version = "0.2.41"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -213,6 +202,17 @@ dependencies = [
  "proc-macro2",
  "quote",
  "unicode-ident",
+]
+
+[[package]]
+name = "term-rtl"
+version = "0.2.0"
+dependencies = [
+ "libc",
+ "portable-pty",
+ "signal-hook",
+ "unicode-bidi",
+ "vt100",
 ]
 
 [[package]]

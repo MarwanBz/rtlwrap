@@ -1,6 +1,6 @@
 <div dir="rtl">
 
-# rtlwrap
+# term-rtl
 
 **العربية معكوسة في Claude Code على جهاز الماك؟ هذا هو الحل.**
 
@@ -10,7 +10,7 @@
 
 ![Claude Code في Ghostty والنص العربي معكوس ومفكك](docs/before.png)
 
-**مع rtlwrap**
+**مع term-rtl**
 
 ![الرد نفسه بحروف متصلة وترتيب صحيح ومحاذاة إلى اليمين](docs/after.png)
 
@@ -21,7 +21,7 @@
 <div dir="ltr">
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/MarwanBz/rtlwrap/main/install.sh | sh
+curl -fsSL https://raw.githubusercontent.com/MarwanBz/term-rtl/main/install.sh | sh
 ```
 
 </div>
@@ -35,7 +35,7 @@ curl -fsSL https://raw.githubusercontent.com/MarwanBz/rtlwrap/main/install.sh | 
 <div dir="ltr">
 
 ```sh
-rtlwrap uninstall
+term-rtl uninstall
 ```
 
 </div>
@@ -46,7 +46,7 @@ rtlwrap uninstall
 - يُفترض أن يعمل على Kitty وAlacritty وWezTerm، لكنه لم يُجرَّب عليها بعد.
 - يوقف نفسه في VS Code وTerminal.app وiTerm2، لأن النص قد يُرتَّب هناك مسبقًا.
 
-لإبقاء النص على اليسار: `export RTLWRAP_ALIGN=left`
+لإبقاء النص على اليسار: `export TERM_RTL_ALIGN=left`
 
 ## حدود معروفة
 

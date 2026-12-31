@@ -1,4 +1,4 @@
-# rtlwrap
+# term-rtl
 
 **Arabic is broken in Claude Code on your Mac. This fixes it.**
 
@@ -8,7 +8,7 @@
 
 ![Claude Code in Ghostty, with Arabic text backwards and broken apart](docs/before.png)
 
-**With rtlwrap**
+**With term-rtl**
 
 ![The same reply, joined, in order and aligned to the right](docs/after.png)
 
@@ -17,7 +17,7 @@
 Paste this in your terminal:
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/MarwanBz/rtlwrap/main/install.sh | sh
+curl -fsSL https://raw.githubusercontent.com/MarwanBz/term-rtl/main/install.sh | sh
 ```
 
 Open a new tab and run `claude` as usual. That's it.
@@ -27,7 +27,7 @@ It also fixes Persian, Urdu and Hebrew, and works with OpenCode and Codex. You n
 ## Remove
 
 ```sh
-rtlwrap uninstall
+term-rtl uninstall
 ```
 
 ## Where it works
@@ -38,7 +38,7 @@ rtlwrap uninstall
 | Kitty, Alacritty, WezTerm | Should work, not tested yet |
 | VS Code, Terminal.app, iTerm2 | Turns itself off, because the text may already be reordered there |
 
-Something looks wrong? [Open an issue](https://github.com/MarwanBz/rtlwrap/issues) with a screenshot and the name of your terminal.
+Something looks wrong? [Open an issue](https://github.com/MarwanBz/term-rtl/issues) with a screenshot and the name of your terminal.
 
 ---
 
@@ -53,15 +53,15 @@ Something looks wrong? [Open an issue](https://github.com/MarwanBz/rtlwrap/issue
 
 ## Options
 
-Keep the text on the left: `export RTLWRAP_ALIGN=left`
+Keep the text on the left: `export TERM_RTL_ALIGN=left`
 
-Wrap another program: `rtlwrap install aider`
+Wrap another program: `term-rtl install aider`
 
-The installer puts copies of `rtlwrap`, named after each program, in `~/.rtlwrap/bin`, and adds that folder to your PATH. It makes no network connections once installed and stores nothing you type.
+The installer puts copies of `term-rtl`, named after each program, in `~/.term-rtl/bin`, and adds that folder to your PATH. It makes no network connections once installed and stores nothing you type.
 
 ## How it works
 
-The app runs in a pseudo-terminal. Its output goes straight to your terminal, while a shadow copy of the screen keeps track of what is where. After each frame, `rtlwrap` finds the rows with right-to-left text, applies the [Unicode Bidirectional Algorithm](https://www.unicode.org/reports/tr9/), picks the joined letter shapes and repaints only those parts.
+The app runs in a pseudo-terminal. Its output goes straight to your terminal, while a shadow copy of the screen keeps track of what is where. After each frame, `term-rtl` finds the rows with right-to-left text, applies the [Unicode Bidirectional Algorithm](https://www.unicode.org/reports/tr9/), picks the joined letter shapes and repaints only those parts.
 
 One deliberate difference from the standard: dates, phone numbers and signs such as `2026-12-15` and `50%` keep the order they were written in.
 
@@ -73,7 +73,7 @@ One deliberate difference from the standard: dates, phone numbers and signs such
 
 ## Build it yourself
 
-With [Rust](https://rustup.rs): `cargo install --git https://github.com/MarwanBz/rtlwrap && rtlwrap install`
+With [Rust](https://rustup.rs): `cargo install --git https://github.com/MarwanBz/term-rtl && term-rtl install`
 
 ## License
 
