@@ -2,7 +2,7 @@
 
 # term-rtl
 
-**العربية معكوسة في Claude Code على جهاز الماك؟ هذا هو الحل.**
+**العربية معكوسة في Claude Code على Ghostty؟ هذا هو الحل لجهاز الماك.**
 
 [English](README.md)
 

@@ -1,6 +1,6 @@
 # term-rtl
 
-**Arabic is broken in Claude Code on your Mac. This fixes it.**
+**Arabic is broken in Claude Code on Ghostty. This fixes it on your Mac.**
 
 [العربية](README.ar.md)
 
